@@ -1189,6 +1189,12 @@ void TurnWheel(Finger& f) {
 // the game's menus (the front end's, a race's pause menu) take a touch off the controls as their pointer
 // (src/game/fe_mouse.cpp)
 bool FeMenu() { return !g_editing && game::FeMenuShown(); }
+bool MenuLookShown() {
+    return FeMenu() && !app::MenuOpen() && !game::FeIntro();
+}
+float MenuLookX() { return Width() * 0.79f; }
+float MenuLookY() { return Height() * 0.68f; }
+
 
 // the pointer at a point of the screen, in shares of the frame as the presenter letterboxes it
 void FePointer(float x, float y, float w, float h, bool down) {
@@ -1236,6 +1242,12 @@ void FingerDown(SDL_FingerID id, float x, float y) {
                 app::ToggleMenu();
             }
         }
+    } else if (MenuLookShown() &&
+        std::hypot(x-MenuLookX(), y-MenuLookY()) <= Radius(kRStick)) {
+        f.role = Role::Look;
+        f.x0 = MenuLookX();
+        f.y0 = MenuLookY();
+        StickOf(f, g_rstick_x, g_rstick_y, kRStick);
     } else if (FeMenu()) {
         f.role = Role::FeMouse;
         FePointer(x, y, Width(), Height(), true);
@@ -1481,7 +1493,13 @@ void Apply(int port, input::Pad& pad) {
     // the gear lever: Underground 2 shifts on X and Y, its right stick unused; pushed up it is X (shift up), pulled
     // down Y (shift down), held as the buttons would be
     constexpr float kLeverThrow = 0.5f;
-    if (g_rstick_y > kLeverThrow || g_rstick_y < -kLeverThrow) {
+    if (MenuLookShown()) {
+        if (g_rstick_x || g_rstick_y) {
+            used = true;
+            pad.rx = int16_t(g_rstick_x * 32767);
+            pad.ry = int16_t(g_rstick_y * 32767);
+        }
+    } else if (g_rstick_y > kLeverThrow || g_rstick_y < -kLeverThrow) {
         used = true;
         pad.analog[g_rstick_y > 0 ? kAnalogX : kAnalogY] = 0xFF;
     }
@@ -1872,6 +1890,13 @@ void Draw() {
     if (editing ? g_page == EditPage::Race
                 : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !game::FeMenuShown() && !game::FeHudWaiting())
         for (size_t s : {kStick, kRStick}) DrawStick(dl, th, s);
+    if (!editing && MenuLookShown()) {
+        DrawStickShapes(dl, th,
+            ImVec2(MenuLookX(), MenuLookY()),
+            Radius(kRStick), g_rstick_x,
+            g_rstick_y, true);
+    }
+
     if (editing) {
         if (g_selected >= 0 && IsStick(size_t(g_selected))) {
             size_t s = size_t(g_selected);
